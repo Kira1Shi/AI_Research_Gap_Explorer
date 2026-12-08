@@ -1,0 +1,11 @@
+{
+  "encoder": "allenai/specter2_base",
+  "adapter": "allenai/specter2",
+  "input": "title + [SEP] + abstract",
+  "max_length": 512,
+  "pooling": "CLS",
+  "shape": [
+    1000,
+    768
+  ]
+}

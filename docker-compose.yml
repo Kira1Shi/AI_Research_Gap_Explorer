@@ -17,11 +17,14 @@ services:
     build: ./services/collector
     environment:
       DATA_DIR: /data
+      COLLECTOR_LOG_DIR: /logs
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - ./data:/data:ro
+      - collector-logs:/logs
     ports:
-      - "18001:8000"
+      - "127.0.0.1:${COLLECTOR_PORT:-28001}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -32,12 +35,15 @@ services:
     build: ./services/storage
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-research}:${POSTGRES_PASSWORD:-research}@postgres:5432/${POSTGRES_DB:-research_explorer}
+      STORAGE_LOG_DIR: /logs
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - storage-logs:/logs
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "18002:8000"
+      - "127.0.0.1:${STORAGE_PORT:-28002}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -49,14 +55,21 @@ services:
     environment:
       STORAGE_URL: http://storage:8000
       MODEL_DIR: /models
+      HF_HOME: /huggingface
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      OLLAMA_CONNECT_TIMEOUT: ${OLLAMA_CONNECT_TIMEOUT:-3}
+      OLLAMA_READ_TIMEOUT: ${OLLAMA_READ_TIMEOUT:-180}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - model-data:/models
+      - huggingface-cache:/huggingface
     depends_on:
       storage:
         condition: service_healthy
     ports:
-      - "18003:8000"
+      - "127.0.0.1:${ML_SERVICE_PORT:-28003}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -78,7 +91,7 @@ services:
       ml-service:
         condition: service_healthy
     ports:
-      - "18000:8000"
+      - "127.0.0.1:${WEB_MASTER_PORT:-28000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -94,8 +107,26 @@ services:
       web-master:
         condition: service_healthy
     ports:
-      - "18050:8050"
+      - "127.0.0.1:${SITE_PORT:-28050}:8050"
+
+  ollama:
+    image: ollama/ollama:0.13.5
+    profiles: ["llm"]
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   postgres-data:
   model-data:
+  huggingface-cache:
+  collector-logs:
+  storage-logs:
+  ollama-data:
